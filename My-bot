@@ -1,0 +1,51 @@
+import asyncio
+from telegram import Update
+from telegram.ext import Application, MessageHandler, filters, ContextTypes
+
+BOT_TOKEN = "8666201793:AAGindZvFmqaFxAA3baLxtt4mN6F690Yx0s"
+ADMIN_ID = 7758287449
+
+pending_messages = {}
+
+async def handle_user_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    user_id = user.id
+    username = user.username or "без ника"
+    first_name = user.first_name or "Без имени"
+    text = update.message.text
+    pending_messages[user_id] = {"username": username, "first_name": first_name}
+    await context.bot.send_message(
+        chat_id=ADMIN_ID,
+        text=f"Сообщение от {first_name} (@{username})\nID: {user_id}\n{text}"
+    )
+    await context.bot.send_chat_action(chat_id=user_id, action="typing")
+    await asyncio.sleep(1)
+    await update.message.reply_text("Генерирую ответ...")
+
+async def handle_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    replied_msg = update.message.reply_to_message
+    if not replied_msg or not replied_msg.text:
+        return
+    import re
+    match = re.search(r"ID: (\d+)", replied_msg.text)
+    if not match:
+        await update.message.reply_text("Не могу определить пользователя.")
+        return
+    user_id = int(match.group(1))
+    your_reply = update.message.text
+    await context.bot.send_chat_action(chat_id=user_id, action="typing")
+    await asyncio.sleep(2)
+    await context.bot.send_message(chat_id=user_id, text=your_reply)
+    await update.message.reply_text("Ответ отправлен!")
+
+def main():
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.REPLY & filters.UpdateType.MESSAGE, handle_user_message))
+    app.add_handler(MessageHandler(filters.TEXT & filters.REPLY & filters.UpdateType.MESSAGE, handle_admin_reply))
+    print("Бот запущен!")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
